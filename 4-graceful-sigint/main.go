@@ -13,10 +13,40 @@
 
 package main
 
+import (
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+)
+
 func main() {
 	// Create a process
 	proc := MockProcess{}
-
+	sigChan := make(chan os.Signal, 2)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	// Run the process (blocking)
-	proc.Run()
+	done := make(chan struct{})
+	go func() {
+		proc.Run()
+		close(done)
+	}()
+	fmt.Println("Application Running, press Ctrl+C to exit")
+
+	counter := 0
+	for {
+		select {
+		case <-sigChan:
+			counter++
+			if counter == 1 {
+				fmt.Println("\n1st Signal Graceful Shutdown")
+				go proc.Stop()
+			} else {
+				fmt.Println("\n2nd Signal Hard Exit")
+				os.Exit(1)
+			}
+		case <-done:
+			fmt.Println("Process stopped gracefully")
+		}
+	}
 }
